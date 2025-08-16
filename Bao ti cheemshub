@@ -1,0 +1,229 @@
+--// Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+--// Variables
+local TargetPlayer = nil
+local ESPEnabled = false
+local AimbotEnabled = false
+local GUIEnabled = true
+local ESPBoxes = {}
+local NameTags = {}
+local Glows = {}
+local MaxDistance = 300 -- khoảng cách tối đa trước khi teleport target
+
+--// Loading Screen
+local LoadTime = 6
+local ScreenGui = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+ScreenGui.Name = "CheemshubLoading"
+
+local LoadingFrame = Instance.new("Frame", ScreenGui)
+LoadingFrame.Size = UDim2.new(0,300,0,100)
+LoadingFrame.Position = UDim2.new(0.5,-150,0.5,-50)
+LoadingFrame.BackgroundColor3 = Color3.fromRGB(255,255,255)
+LoadingFrame.BackgroundTransparency = 0.2
+LoadingFrame.BorderSizePixel = 0
+
+local LoadingLabel = Instance.new("TextLabel", LoadingFrame)
+LoadingLabel.Size = UDim2.new(1,0,0.5,0)
+LoadingLabel.Position = UDim2.new(0,0,0,0)
+LoadingLabel.Text = "Follow script_rô bờ lốc"
+LoadingLabel.TextColor3 = Color3.fromRGB(0,0,0)
+LoadingLabel.BackgroundTransparency = 1
+LoadingLabel.TextScaled = true
+
+local BarBackground = Instance.new("Frame", LoadingFrame)
+BarBackground.Size = UDim2.new(0.9,0,0.2,0)
+BarBackground.Position = UDim2.new(0.05,0,0.65,0)
+BarBackground.BackgroundColor3 = Color3.fromRGB(200,200,200)
+BarBackground.BorderSizePixel = 0
+BarBackground.BackgroundTransparency = 0.2
+
+local BarFill = Instance.new("Frame", BarBackground)
+BarFill.Size = UDim2.new(0,0,1,0)
+BarFill.Position = UDim2.new(0,0,0,0)
+BarFill.BackgroundColor3 = Color3.fromRGB(0,255,0)
+BarFill.BorderSizePixel = 0
+
+local tween = TweenService:Create(BarFill, TweenInfo.new(LoadTime), {Size = UDim2.new(1,0,1,0)})
+tween:Play()
+tween.Completed:Wait()
+
+local fade = TweenService:Create(LoadingFrame, TweenInfo.new(0.5), {BackgroundTransparency = 1})
+fade:Play()
+fade.Completed:Wait()
+ScreenGui:Destroy()
+
+--// Main GUI
+local ScreenGui2 = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+ScreenGui2.Name = "CheemshubGUI"
+
+local MainFrame = Instance.new("Frame", ScreenGui2)
+MainFrame.Size = UDim2.new(0,220,0,320)
+MainFrame.Position = UDim2.new(0,50,0,50)
+MainFrame.BackgroundColor3 = Color3.fromRGB(255,255,255)
+MainFrame.BackgroundTransparency = 0.2
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+local CloseButton = Instance.new("TextButton", MainFrame)
+CloseButton.Size = UDim2.new(0,20,0,20)
+CloseButton.Position = UDim2.new(1,-25,0,5)
+CloseButton.Text = "X"
+CloseButton.BackgroundColor3 = Color3.fromRGB(200,0,0)
+CloseButton.MouseButton1Click:Connect(function()
+    GUIEnabled = not GUIEnabled
+    MainFrame.Visible = GUIEnabled
+end)
+
+local ESPButton = Instance.new("TextButton", MainFrame)
+ESPButton.Size = UDim2.new(0,200,0,30)
+ESPButton.Position = UDim2.new(0,10,0,40)
+ESPButton.Text = "ESP: OFF"
+ESPButton.BackgroundColor3 = Color3.fromRGB(220,220,220)
+ESPButton.MouseButton1Click:Connect(function()
+    ESPEnabled = not ESPEnabled
+    ESPButton.Text = "ESP: "..(ESPEnabled and "ON" or "OFF")
+end)
+
+local AimbotButton = Instance.new("TextButton", MainFrame)
+AimbotButton.Size = UDim2.new(0,200,0,30)
+AimbotButton.Position = UDim2.new(0,10,0,80)
+AimbotButton.Text = "Aimbot: OFF"
+AimbotButton.BackgroundColor3 = Color3.fromRGB(220,220,220)
+AimbotButton.MouseButton1Click:Connect(function()
+    AimbotEnabled = not AimbotEnabled
+    AimbotButton.Text = "Aimbot: "..(AimbotEnabled and "ON" or "OFF")
+end)
+
+local TargetLabel = Instance.new("TextLabel", MainFrame)
+TargetLabel.Size = UDim2.new(0,200,0,20)
+TargetLabel.Position = UDim2.new(0,10,0,120)
+TargetLabel.Text = "Target: None"
+TargetLabel.BackgroundTransparency = 1
+TargetLabel.TextColor3 = Color3.fromRGB(0,0,0)
+
+-- SearchBox chọn target nhanh
+local SearchBox = Instance.new("TextBox", MainFrame)
+SearchBox.Size = UDim2.new(0,200,0,30)
+SearchBox.Position = UDim2.new(0,10,0,145)
+SearchBox.PlaceholderText = "Tìm tên người chơi..."
+SearchBox.Text = ""
+SearchBox.BackgroundColor3 = Color3.fromRGB(240,240,240)
+SearchBox.ClearTextOnFocus = false
+
+local FilteredDropdown = Instance.new("Frame", MainFrame)
+FilteredDropdown.Size = UDim2.new(0,200,0,90)
+FilteredDropdown.Position = UDim2.new(0,10,0,180)
+FilteredDropdown.BackgroundColor3 = Color3.fromRGB(220,220,220)
+FilteredDropdown.Visible = false
+
+local function updateFilteredDropdown()
+    for _, child in pairs(FilteredDropdown:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    local yOffset = 0
+    local searchText = SearchBox.Text:lower()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Name:lower():find(searchText) then
+            local btn = Instance.new("TextButton", FilteredDropdown)
+            btn.Size = UDim2.new(0,200,0,30)
+            btn.Position = UDim2.new(0,0,0,yOffset)
+            btn.Text = plr.Name
+            btn.BackgroundColor3 = Color3.fromRGB(200,200,200)
+            btn.MouseButton1Click:Connect(function()
+                TargetPlayer = plr
+                TargetLabel.Text = "Target: "..plr.Name
+                FilteredDropdown.Visible = false
+                SearchBox.Text = ""
+            end)
+            yOffset = yOffset + 30
+        end
+    end
+end
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    FilteredDropdown.Visible = #SearchBox.Text > 0
+    updateFilteredDropdown()
+end)
+
+--// ESP + Name + Glow + Teleport Target
+RunService.RenderStepped:Connect(function()
+    local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    for i, plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local targetHRP = plr.Character.HumanoidRootPart
+
+            -- Teleport target nếu quá xa
+            if TargetPlayer == plr and myHRP then
+                local distance = (targetHRP.Position - myHRP.Position).Magnitude
+                if distance > MaxDistance then
+                    targetHRP.CFrame = myHRP.CFrame + Vector3.new(0,0,5)
+                end
+            end
+
+            if ESPEnabled then
+                if not ESPBoxes[plr] then
+                    local box = Instance.new("BoxHandleAdornment")
+                    box.Adornee = targetHRP
+                    box.Size = Vector3.new(3,5,1)
+                    box.Transparency = 0.5
+                    box.AlwaysOnTop = true
+                    box.Parent = workspace
+                    ESPBoxes[plr] = box
+                end
+                ESPBoxes[plr].Color3 = (plr == TargetPlayer) and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,0,0)
+
+                if not NameTags[plr] then
+                    local bill = Instance.new("BillboardGui")
+                    bill.Size = UDim2.new(0,100,0,50)
+                    bill.Adornee = targetHRP
+                    bill.AlwaysOnTop = true
+                    local label = Instance.new("TextLabel", bill)
+                    label.Size = UDim2.new(1,0,1,0)
+                    label.BackgroundTransparency = 1
+                    label.TextStrokeTransparency = 0
+                    label.TextScaled = true
+                    NameTags[plr] = {Billboard=bill, Label=label}
+                    bill.Parent = workspace
+                end
+                local bounty = plr:FindFirstChild("leaderstats") and plr.leaderstats:FindFirstChild("Bounty") and plr.leaderstats.Bounty.Value or 0
+                NameTags[plr].Label.Text = plr.Name.." | $"..bounty
+                NameTags[plr].Label.TextColor3 = (plr == TargetPlayer) and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,0,0)
+
+                if plr == TargetPlayer then
+                    if not Glows[plr] then
+                        local glow = Instance.new("SelectionBox")
+                        glow.Adornee = plr.Character
+                        glow.LineThickness = 0.05
+                        glow.Color3 = Color3.fromRGB(0,255,0)
+                        glow.SurfaceTransparency = 0.7
+                        glow.Parent = workspace
+                        Glows[plr] = glow
+                    end
+                else
+                    if Glows[plr] then
+                        Glows[plr]:Destroy()
+                        Glows[plr] = nil
+                    end
+                end
+            else
+                if ESPBoxes[plr] then ESPBoxes[plr]:Destroy(); ESPBoxes[plr]=nil end
+                if NameTags[plr] then NameTags[plr].Billboard:Destroy(); NameTags[plr]=nil end
+                if Glows[plr] then Glows[plr]:Destroy(); Glows[plr]=nil end
+            end
+        end
+    end
+end)
+
+--// Aimbot Function
+RunService.RenderStepped:Connect(function()
+    if AimbotEnabled and TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local mouse = LocalPlayer:GetMouse()
+        local targetPos = TargetPlayer.Character.HumanoidRootPart.Position
+        mouse.Hit = CFrame.new(targetPos)
+    end
+end)
